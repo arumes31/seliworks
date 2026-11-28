@@ -419,6 +419,10 @@ export const en = {
   record: "Record",
   rejected: "Changes requested",
   select: "Choose…",
+  selectEntry: "Select",
+  unpricedApprovedWarning:
+    "Saved. Some approved work that is not invoiced yet has no matching hourly rate. Add a rate that covers it before invoicing. Entries without a rate",
+  skipToContent: "Skip to content",
   sort: "Sort by",
   newest: "Newest first",
   oldest: "Oldest first",
@@ -859,6 +863,10 @@ export const de: Record<Key, string> = {
   record: "Eintrag",
   rejected: "Änderungen angefordert",
   select: "Bitte wählen…",
+  selectEntry: "Auswählen",
+  unpricedApprovedWarning:
+    "Gespeichert. Für einen Teil der freigegebenen, noch nicht verrechneten Arbeit gibt es keinen passenden Stundensatz. Lege vor der Rechnung einen passenden Stundensatz an. Einträge ohne Stundensatz",
+  skipToContent: "Zum Inhalt springen",
   sort: "Sortieren nach",
   newest: "Neueste zuerst",
   oldest: "Älteste zuerst",

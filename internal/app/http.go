@@ -69,8 +69,12 @@ func handleError(w http.ResponseWriter, r *http.Request, err error) {
 		fail(w, r, 409, "INTERVAL_CONFLICT", "A time interval overlaps an existing record. Review the interval before saving.")
 	case errors.As(err, &pe) && (pe.Code == "23505" || pe.Code == "40001" || pe.Code == "40P01"):
 		fail(w, r, 409, "CONFLICT", "Another operation conflicts with this change. Refresh and review the record.")
-	case errors.As(err, &pe) && (pe.Code == "23514" || pe.Code == "23503" || pe.Code == "22P02" || pe.Code == "22007"):
+	case errors.As(err, &pe) && (pe.Code == "23514" || pe.Code == "23503" || pe.Code == "22P02" || pe.Code == "22007" || pe.Code == "22003" || pe.Code == "22008" || pe.Code == "22021" || pe.Code == "22P05"):
 		fail(w, r, 422, "VALIDATION", "Invalid record, interval or referenced value")
+	// fpdf refuses text its fonts cannot draw (emoji); older data can still contain it.
+	case strings.Contains(err.Error(), "character outside the supported range"):
+		p = pdfCharacterProblem()
+		fail(w, r, p.Status, p.Code, p.Message)
 	default:
 		level := slog.LevelError
 		if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
