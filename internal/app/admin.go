@@ -546,6 +546,11 @@ func (a *App) reviewCorrection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Shared pricing lock before row locks, so a concurrent reprice cannot deadlock with this review.
+	if e = lockPricing(r.Context(), tx, false); e != nil {
+		handleError(w, r, e)
+		return
+	}
 	id := r.PathValue("id")
 	var sid, owner, state string
 	var version int64
@@ -667,7 +672,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 422, "VALIDATION", "Use a tax rate from 0 to 100 percent with at most four decimal places")
 		return
 	}
-	if pdfUnsupported(in.Name, in.Address, in.Bank, in.Email, text(in.TaxIdentifier), text(in.InvoiceFooter)) {
+	if pdfUnsupported(in.Name, in.Address, in.Bank, in.Email, in.Prefix, text(in.TaxIdentifier), text(in.InvoiceFooter)) {
 		handleError(w, r, pdfCharacterProblem())
 		return
 	}

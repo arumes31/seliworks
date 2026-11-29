@@ -100,7 +100,7 @@ export const en = {
   hourlyExtra: "Extra amount per hour",
   notConfigured: "Not configured",
   specialDayHistory:
-    "Changes apply to new approvals. For approved, unbilled work, edit and save the entry, then review and approve it again. Issued invoices retain their frozen prices.",
+    "Saving reprices approved work that is not yet invoiced. Issued invoices retain their frozen prices.",
   specialDayPolicy: "Special-day pricing",
   decimalHint:
     "Use a decimal point and up to 4 decimal places, without thousands separators.",
@@ -537,7 +537,7 @@ export const de: Record<Key, string> = {
   hourlyExtra: "Zusätzlich pro Stunde",
   notConfigured: "Nicht konfiguriert",
   specialDayHistory:
-    "Änderungen gelten für neue Genehmigungen. Bearbeite und speichere bereits genehmigte, unverrechnete Einträge und prüfe und genehmige sie erneut. Ausgestellte Rechnungen behalten ihre eingefrorenen Preise.",
+    "Beim Speichern werden genehmigte, noch nicht verrechnete Einträge neu bepreist. Ausgestellte Rechnungen behalten ihre eingefrorenen Preise.",
   specialDayPolicy: "Tageszuschlag",
   decimalHint:
     "Komma oder Punkt als Dezimaltrenner verwenden, maximal 4 Nachkommastellen, ohne Tausendertrennzeichen.",
