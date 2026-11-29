@@ -447,6 +447,10 @@ func (a *App) details(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 422, "VALIDATION", "Choose an activity; notes are limited to 4000 characters")
 		return
 	}
+	if pdfUnsupported(in.Description) {
+		handleError(w, r, pdfCharacterProblem())
+		return
+	}
 	id := r.PathValue("id")
 	tx, e := a.DB.Begin(r.Context())
 	if e != nil {
@@ -464,6 +468,13 @@ func (a *App) details(w http.ResponseWriter, r *http.Request) {
 	if e != nil {
 		handleError(w, r, e)
 		return
+	}
+	// Leaving out breaks keeps the recorded ones; only an explicit list replaces them.
+	if in.Breaks == nil {
+		if in.Breaks, e = recordedBreaks(r.Context(), tx, id); e != nil {
+			handleError(w, r, e)
+			return
+		}
 	}
 	if e = in.resolve(r.Context(), tx, id, true); e != nil {
 		handleError(w, r, e)
@@ -538,6 +549,13 @@ func (a *App) submit(w http.ResponseWriter, r *http.Request) {
 		e = problem(409, "STATE_CONFLICT", "Entry cannot be submitted from this state")
 	}
 	if e == nil {
+		var incomplete bool
+		e = tx.QueryRow(r.Context(), `SELECT day_type IS NULL OR activity_id IS NULL FROM work_sessions WHERE id=$1`, id).Scan(&incomplete)
+		if e == nil && incomplete {
+			e = problem(422, "DETAILS_REQUIRED", "Add the activity and day type before submitting")
+		}
+	}
+	if e == nil {
 		_, e = tx.Exec(r.Context(), `UPDATE work_sessions SET state='SUBMITTED',version=version+1,updated_at=clock_timestamp() WHERE id=$1`, id)
 	}
 	if e == nil {
@@ -580,6 +598,15 @@ func (a *App) requestCorrection(w http.ResponseWriter, r *http.Request) {
 	state, v, e := lockOwned(r.Context(), tx, r.PathValue("id"), actor(r))
 	if e == nil && (state == "RUNNING" || v != in.Version) {
 		e = problem(409, "STATE_CONFLICT", "Stop recording and refresh before requesting a correction")
+	}
+	if e == nil {
+		var future, pending bool
+		e = tx.QueryRow(r.Context(), `SELECT $2::timestamptz>clock_timestamp(),EXISTS(SELECT 1 FROM corrections WHERE session_id=$1 AND source_version=$3 AND state='PENDING')`, r.PathValue("id"), in.Stop, v).Scan(&future, &pending)
+		if e == nil && future {
+			e = problem(422, "FUTURE_WORK", "Correction cannot end in the future")
+		} else if e == nil && pending {
+			e = problem(409, "CORRECTION_PENDING", "A correction for this entry is already waiting for review")
+		}
 	}
 	var id string
 	if e == nil {
@@ -631,4 +658,16 @@ func mustJSON(v any) []byte {
 		panic(fmt.Sprintf("invalid internal JSON: %v", e))
 	}
 	return b
+}
+
+func recordedBreaks(ctx context.Context, tx pgx.Tx, id string) ([]BreakInput, error) {
+	rows, err := tx.Query(ctx, `SELECT started_at,stopped_at FROM breaks WHERE session_id=$1 ORDER BY started_at`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BreakInput, error) {
+		var b BreakInput
+		err := row.Scan(&b.StartedAt, &b.StoppedAt)
+		return b, err
+	})
 }

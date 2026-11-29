@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" role="img" aria-labelledby="t d">
+  <title id="t">SeliWorks</title>
+  <desc id="d">Self-hosted time tracking, PDF timesheets and customer billing for agricultural teams.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8ee"/>
+      <stop offset="1" stop-color="#fde9c4"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="380" rx="24" fill="url(#sky)"/>
+  <g fill="none" stroke="#e9b25c" stroke-width="3" stroke-linecap="round" opacity="0.55">
+    <path d="M0 318q600-70 1200 0"/>
+    <path d="M0 346q600-56 1200 0"/>
+    <path d="M0 372q600-44 1200 0"/>
+  </g>
+  <g transform="translate(96 74)">
+    <rect width="192" height="192" rx="40" fill="#fbbf24"/>
+    <g stroke="#26221b" stroke-width="7" fill="none" stroke-linecap="round">
+      <path d="M45 102a51 51 0 0 1 102 0M96 29v14M35 48l12 12M157 48l-12 12M27 102h138M31 129q65-24 130 0M42 153q54-18 108 0"/>
+    </g>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="344" y="140" font-size="76" font-weight="700" fill="#26221b">SeliWorks</text>
+    <text x="346" y="192" font-size="30" fill="#5b4a2e">Time tracking, PDF timesheets and billing</text>
+    <text x="346" y="230" font-size="30" fill="#5b4a2e">for agricultural teams. Self-hosted.</text>
+    <g font-size="21" fill="#26221b">
+      <rect x="346" y="256" width="236" height="40" rx="20" fill="#fff" stroke="#e9b25c" stroke-width="2"/>
+      <text x="464" y="283" text-anchor="middle">Clock runs on server</text>
+      <rect x="596" y="256" width="236" height="40" rx="20" fill="#fff" stroke="#e9b25c" stroke-width="2"/>
+      <text x="714" y="283" text-anchor="middle">Audited corrections</text>
+      <rect x="846" y="256" width="236" height="40" rx="20" fill="#fff" stroke="#e9b25c" stroke-width="2"/>
+      <text x="964" y="283" text-anchor="middle">Invoice PDFs</text>
+    </g>
+  </g>
+</svg>

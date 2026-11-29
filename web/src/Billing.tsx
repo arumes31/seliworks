@@ -51,6 +51,7 @@ export function Rates({
   const { t, money, date, lang } = useI18n();
   const result = useData<List<Rate>>("/admin/rates");
   const [editing, setEditing] = useState<Rate | null | undefined>();
+  const [unpricedApproved, setUnpricedApproved] = useState(0);
   return (
     <>
       <PageHeader
@@ -66,6 +67,11 @@ export function Rates({
       {result.error !== undefined && (
         <ErrorNotice error={result.error} retry={() => void result.refresh()} />
       )}{" "}
+      {unpricedApproved > 0 && (
+        <p className="notice warning" role="status">
+          {t("unpricedApprovedWarning")} ({unpricedApproved})
+        </p>
+      )}
       {result.loading ? (
         <Loading />
       ) : result.data?.items.length ? (
@@ -134,7 +140,7 @@ export function Rates({
           <ActionForm
             label={t("save")}
             onSubmit={async (form) => {
-              await api(
+              const saved = await api<{ unpriced_approved?: number }>(
                 `/admin/rates${editing ? "/" + editing.id : ""}`,
                 editing ? "PATCH" : "POST",
                 {
@@ -160,6 +166,7 @@ export function Rates({
                     : null,
                 },
               );
+              setUnpricedApproved(saved.unpriced_approved ?? 0);
               setEditing(undefined);
               await result.refresh();
             }}

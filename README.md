@@ -1,20 +1,51 @@
 <p align="center">
-  <img src="web/public/icon.svg" width="88" alt="SeliWorks">
+  <img src="assets/readme/hero.svg" width="100%" alt="SeliWorks: self-hosted time tracking, PDF timesheets and customer billing for agricultural teams">
 </p>
 
-# SeliWorks
+<p align="center">
+  <a href="https://github.com/arumes31/seliworks/actions/workflows/ci.yml"><img src="https://github.com/arumes31/seliworks/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/arumes31/seliworks/actions/workflows/security.yml"><img src="https://github.com/arumes31/seliworks/actions/workflows/security.yml/badge.svg?branch=main" alt="Security"></a>
+  <a href="https://github.com/arumes31/seliworks/actions/workflows/codeql.yml"><img src="https://github.com/arumes31/seliworks/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
+</p>
 
-**Self-hosted time tracking, PDF timesheets, and customer billing for agricultural teams.**
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="#installation">Installation</a> · <a href="#operations">Operations</a> · <a href="#development">Development</a> · <a href="#quality-assurance">Quality assurance</a>
+</p>
 
-[![CI](https://github.com/arumes31/seliworks/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arumes31/seliworks/actions/workflows/ci.yml)
-[![Security](https://github.com/arumes31/seliworks/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/arumes31/seliworks/actions/workflows/security.yml)
-[![CodeQL](https://github.com/arumes31/seliworks/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/arumes31/seliworks/actions/workflows/codeql.yml)
+Start work, put your phone away, and document the activity when you return. SeliWorks records time on the server: closing the browser or restarting the application does not end a running session. Administrators review the entries, and SeliWorks turns approved work into timesheet and invoice PDFs.
 
-Start work, put your phone away, and document the activity when you return. SeliWorks records time on the server: closing the browser or restarting the application does not end a running session. The responsive, installable PWA offers **German by default**, an English language option, and light and dark themes.
+<p align="center">
+  <img src="assets/readme/workflow.svg" width="100%" alt="Workflow: a worker starts and documents work, an administrator approves it and creates invoice and timesheet PDFs">
+</p>
 
-Each installation represents one billing organization with multiple workers, administrators, and farms or customers. Defaults are **Europe/Vienna**, **EUR**, and actual elapsed time without automatic break deductions. Billing covers customer services; it is not payroll.
+## Why SeliWorks
 
-[Features](#features) · [Installation](#installation) · [Operations](#operations) · [Development](#development) · [Quality assurance](#quality-assurance)
+- **The clock runs on the server.** A dead phone battery, a closed tab or an app restart does not lose or stop running time.
+- **Corrections leave a trail.** Edits, transfers and deletions keep the original recording, need fresh approval and appear in the audit export.
+- **Prices hold once invoiced.** Rates and vacation/public-holiday surcharges price approved work; work already on an invoice keeps its price.
+- **One small container.** A Go server with an embedded React PWA and PostgreSQL. Node is not needed at runtime; invoice email is optional.
+
+Each installation represents one billing organization with multiple workers, administrators, and farms or customers. The interface is in **German by default** with an English option, and has light and dark themes. Defaults are **Europe/Vienna**, **EUR**, and actual elapsed time without automatic break deductions. Billing covers customer services; it is not payroll.
+
+## Quick start
+
+Try it locally with demo data. You need Docker with Compose v2, Git and OpenSSL:
+
+```sh
+git clone https://github.com/arumes31/seliworks.git && cd seliworks
+cp .env.example .env            # set BOOTSTRAP_EMAIL and BOOTSTRAP_NAME
+sh scripts/init-secrets.sh
+docker compose -f compose.yaml -f compose.dev.yaml build
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait postgres
+docker compose -f compose.yaml -f compose.dev.yaml --profile tools run --rm migrate
+openssl rand -hex 24 > .secrets/demo_password
+docker compose -f compose.yaml -f compose.dev.yaml run --rm \
+  -v "$PWD/.secrets/demo_password:/run/secrets/demo_password:ro" \
+  -e DEMO_PASSWORD_FILE=/run/secrets/demo_password app demo
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait app
+```
+
+Open [localhost:16540](http://localhost:16540) and sign in as `demo@seliworks.local` (administrator) or `worker@seliworks.local` (worker), using the password in `.secrets/demo_password`. For a production installation behind HTTPS, see [Installation](#installation).
 
 ## Features
 
@@ -92,7 +123,7 @@ Update `.env` before starting:
 | `PROXY_NETWORK`                     | Existing reverse-proxy network, such as `npm_default`                     |
 | `PROXY_ALIAS`                       | Internal application hostname; defaults to `seliworks`                    |
 | `TRUSTED_PROXY_CIDRS`               | Actual proxy addresses or narrowly scoped networks; never global networks |
-| `HSTS_PROXY_MANAGED`                | `true` when the proxy already sends HSTS, so only one policy is sent       |
+| `HSTS_PROXY_MANAGED`                | `true` when the proxy already sends HSTS, so only one policy is sent      |
 | `BOOTSTRAP_EMAIL`, `BOOTSTRAP_NAME` | Identity of the initial administrator                                     |
 | `BACKUP_DIR`                        | Local backup directory; defaults to `./backups`                           |
 | `SMTP_*`                            | Optional invoice delivery; an empty `SMTP_HOST` disables it               |
@@ -177,21 +208,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --wait app
 
 Open [localhost:16540](http://localhost:16540). The [development override](compose.dev.yaml) binds application and database ports to loopback and does not need an external proxy network. Its HTTP configuration is intended only for local development.
 
-<details>
-<summary>Optional demo data in a fresh development database</summary>
-
-Skip bootstrap and run the following after migration. The database must not contain any users:
-
-```sh
-openssl rand -hex 24 > .secrets/demo_password
-docker compose -f compose.yaml -f compose.dev.yaml run --rm \
-  -v "$PWD/.secrets/demo_password:/run/secrets/demo_password:ro" \
-  -e DEMO_PASSWORD_FILE=/run/secrets/demo_password app demo
-```
-
-Demo creates `demo@seliworks.local` and `worker@seliworks.local` with the generated password. It is refused in production. Use a separate Compose project with fresh volumes for further disposable trials.
-
-</details>
+Demo data replaces bootstrap and needs a database without users; see [Quick start](#quick-start). Demo creates `demo@seliworks.local` and `worker@seliworks.local` with the generated password. It is refused in production. Use a separate Compose project with fresh volumes for further disposable trials.
 
 ## Operations
 
@@ -244,7 +261,7 @@ Replace the health-check hostname with your domain. Request failures include a s
 
 Temporarily set `LOG_LEVEL=debug` to inspect client-cancelled requests. Timeouts are logged as warnings. After an interrupted write, refresh the actual state before retrying the operation.
 
-Configure organization details, tax settings, hourly rates, and vacation/public-holiday policies before issuing invoices. Work can only be approved once an hourly rate covers it. Saving a rate re-prices approved work that is not yet on an invoice, and creating an invoice applies the current rates and policies to the work it includes; work already on an invoice keeps its price.
+Configure organization details, tax settings, hourly rates, and vacation/public-holiday policies before issuing invoices. Work can only be approved once an hourly rate covers it. Saving a rate, a vacation/public-holiday policy or the tax settings re-prices approved work that is not yet on an invoice (the rate page warns when some of it is left without a rate), and creating an invoice applies the current rates and policies to the work it includes; work already on an invoice keeps its price.
 
 ## Development
 

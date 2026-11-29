@@ -73,8 +73,13 @@ func (a *App) saveRate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if err = lockPricing(r.Context(), tx, true); err != nil {
+		handleError(w, r, err)
+		return
+	}
 	id := r.PathValue("id")
 	var before []byte
+	unpriced := 0
 	if id == "" {
 		err = tx.QueryRow(r.Context(), `INSERT INTO rates(worker_id,farm_id,activity_id,hourly_rate,effective_from,effective_to) VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text`, in.Worker, in.Farm, in.Activity, in.Rate, start, stop).Scan(&id)
 	} else {
@@ -96,7 +101,7 @@ func (a *App) saveRate(w http.ResponseWriter, r *http.Request) {
 			err = a.audit(r.Context(), tx, actor(r).ID, "rate.saved", id, prior, in)
 		}
 		if err == nil {
-			err = a.repriceApproved(r.Context(), tx, actor(r).ID, "rate.saved", "true")
+			unpriced, err = a.repriceApproved(r.Context(), tx, actor(r).ID, "rate.saved", "true")
 		}
 	}
 	if err == nil {
@@ -106,5 +111,5 @@ func (a *App) saveRate(w http.ResponseWriter, r *http.Request) {
 		handleError(w, r, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": id, "ok": true})
+	writeJSON(w, 200, map[string]any{"id": id, "ok": true, "unpriced_approved": unpriced})
 }
