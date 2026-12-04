@@ -67,9 +67,13 @@ func renderInvoicePDF(d invoiceDocument) ([]byte, error) {
 	pdf.SetFont("Go", "", 10)
 	pdf.MultiCell(178, 5, d.Customer.Name+"\n"+d.Customer.Address+"\n"+d.Customer.Email, "", "L", false)
 	pdf.Ln(5)
+	loc, err := time.LoadLocation(d.Timezone)
+	if err != nil {
+		return nil, err
+	}
 	issue := "Draft / Entwurf"
 	if d.IssuedAt != nil {
-		issue = d.IssuedAt.UTC().Format("2006-01-02")
+		issue = d.IssuedAt.In(loc).Format("2006-01-02")
 	}
 	due := "—"
 	if d.DueOn != nil {
@@ -79,10 +83,6 @@ func renderInvoicePDF(d invoiceDocument) ([]byte, error) {
 	pdf.Ln(6)
 	pdf.SetFillColor(255, 244, 218)
 	pdf.CellFormat(178, 8, sectionTitle, "", 1, "L", true, 0, "")
-	loc, err := time.LoadLocation(d.Timezone)
-	if err != nil {
-		return nil, err
-	}
 	details := func() {
 		measure := newInvoicePDFMeasurer()
 		for i, item := range d.Items {

@@ -15,6 +15,45 @@ import (
 	"unicode/utf16"
 )
 
+func TestInvoicePDFIssueDateUsesInvoiceTimezone(t *testing.T) {
+	for _, tt := range []struct {
+		name, zone, number, issued, due string
+		at                              time.Time
+	}{
+		{
+			"Vienna before midnight", "Europe/Vienna", "SW-2026-00001", "2026-12-31", "2027-01-14",
+			time.Date(2026, 12, 31, 22, 59, 0, 0, time.UTC),
+		},
+		{
+			"Vienna after midnight", "Europe/Vienna", "SW-2027-00001", "2027-01-01", "2027-01-15",
+			time.Date(2026, 12, 31, 23, 1, 0, 0, time.UTC),
+		},
+		{
+			"UTC control", "UTC", "SW-2026-00001", "2026-12-31", "2027-01-14",
+			time.Date(2026, 12, 31, 23, 1, 0, 0, time.UTC),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := paginationInvoice(t)
+			d.Items = d.Items[:1]
+			d.Timezone = tt.zone
+			d.Number = &tt.number
+			d.IssuedAt = &tt.at
+			d.DueOn = &tt.due
+			raw, err := renderInvoicePDF(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pages := invoicePageStreams(t, raw)
+			for _, marker := range []string{"Issued / Ausgestellt: " + tt.issued, "Due / Fällig: " + tt.due} {
+				if page := pdfMarkerPage(t, pages, marker); page != 1 {
+					t.Fatalf("%q is on page %d, want page 1", marker, page)
+				}
+			}
+		})
+	}
+}
+
 func TestInvoicePDFKeepsDetailBlocksTogether(t *testing.T) {
 	for _, layout := range []string{"entries", "activity_rate"} {
 		t.Run(layout, func(t *testing.T) {
