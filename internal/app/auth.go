@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/argon2"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -150,13 +151,26 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		handleError(w, r, e)
 		return
 	}
-	if hash == "" {
+	// Unknown accounts and accounts still waiting for setup (no Argon2 hash yet) cost the
+	// same hashing time as real ones, so response time does not reveal which emails exist.
+	if !strings.HasPrefix(hash, "$argon2id$") {
 		hash = "$argon2id$v=19$m=65536,t=3,p=2$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA$MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA"
 	}
 	valid := verifyPassword(hash, in.Password)
 	if !valid || !u.Active {
+		// The user ID is empty for unknown accounts; the email is never logged.
+		slog.Warn("login failed", "request_id", w.Header().Get("X-Request-ID"), "user_id", u.ID, "reason", "credentials")
 		fail(w, r, 401, "INVALID_CREDENTIALS", "Email or password is incorrect")
 		return
+	}
+	// Only a caller who knows the password reaches this point, so a tight account-wide
+	// limit on second-factor guesses cannot be used to lock the owner out.
+	if strings.TrimSpace(in.TOTPCode) != "" {
+		if e := a.limit(r.Context(), "login-mfa:"+u.ID, 10); e != nil {
+			slog.Warn("login failed", "request_id", w.Header().Get("X-Request-ID"), "user_id", u.ID, "reason", "mfa_rate_limit")
+			handleError(w, r, e)
+			return
+		}
 	}
 	tx, e := a.DB.Begin(r.Context())
 	if e != nil {
@@ -177,6 +191,9 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e = a.verifyMFA(r.Context(), tx, u.ID, in.TOTPCode); e != nil {
+		if strings.TrimSpace(in.TOTPCode) != "" {
+			slog.Warn("login failed", "request_id", w.Header().Get("X-Request-ID"), "user_id", u.ID, "reason", "mfa")
+		}
 		handleError(w, r, e)
 		return
 	}
