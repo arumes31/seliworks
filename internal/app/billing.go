@@ -173,6 +173,10 @@ func (a *App) createInvoice(w http.ResponseWriter, r *http.Request) {
 	}
 	a.billingCommand(w, r, "invoice.create", in, func(tx pgx.Tx) (any, error) {
 		ctx := r.Context()
+		// Pricing lock before any row lock, in the same order as every other price change.
+		if err := lockPricing(ctx, tx, true); err != nil {
+			return nil, err
+		}
 		var issuerRaw, customerRaw []byte
 		var org invoiceParty
 		if err := tx.QueryRow(ctx, `SELECT to_jsonb(o)||jsonb_build_object('tax_percent',tax_percent::text) FROM organization o WHERE id FOR SHARE`).Scan(&issuerRaw); err != nil {
@@ -188,7 +192,7 @@ func (a *App) createInvoice(w http.ResponseWriter, r *http.Request) {
 		if err = tx.QueryRow(ctx, `SELECT to_jsonb(f) FROM farms f WHERE id=$1 FOR UPDATE`, in.FarmID).Scan(&customerRaw); err != nil {
 			return nil, err
 		}
-		if err = a.repriceApproved(ctx, tx, actor(r).ID, "invoice.create", `s.farm_id=$1 AND NOT s.non_billable AND s.effective_start<$3 AND s.effective_stop>$2`, in.FarmID, start, stop); err != nil {
+		if _, err = a.repriceApproved(ctx, tx, actor(r).ID, "invoice.create", `s.farm_id=$1 AND NOT s.non_billable AND s.effective_start<$3 AND s.effective_stop>$2`, in.FarmID, start, stop); err != nil {
 			return nil, err
 		}
 		rows, err := tx.Query(ctx, `SELECT s.id::text,s.version,s.effective_start,s.effective_stop,s.description,u.name,ac.name,concat_ws(E'\n',CASE WHEN cardinality(wa.names)>1 THEN array_to_string(wa.names,', ') END,nullif(s.additional_activities,'')),p.snapshot FROM work_sessions s JOIN users u ON u.id=s.worker_id JOIN activities ac ON ac.id=s.activity_id JOIN approvals p ON p.session_id=s.id AND p.source_version=s.version `+workActivitiesJoin+` WHERE s.farm_id=$1 AND s.state='APPROVED' AND NOT s.non_billable AND s.effective_start<$3 AND s.effective_stop>$2 ORDER BY s.id FOR UPDATE OF s`, in.FarmID, start, stop)

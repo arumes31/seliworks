@@ -7,6 +7,8 @@ const de: Record<string, string> = {
     "In diesem Zeitraum gibt es keine beendeten Arbeitseinträge.",
   TIMESHEET_TOO_LARGE:
     "Zu viele Einträge oder zu viel Text. Wähle einen kürzeren Zeitraum.",
+  PDF_UNSUPPORTED_CHARACTER:
+    "Der Text enthält ein Zeichen, das Rechnungen und Zeitnachweise nicht darstellen können, zum Beispiel ein Emoji. Entferne es und versuche es erneut.",
   PASSKEY_INVALID:
     "Der Passkey konnte nicht bestätigt werden oder die Anfrage ist abgelaufen. Starte den Vorgang erneut.",
   PASSKEY_LIMIT:
@@ -48,6 +50,10 @@ const de: Record<string, string> = {
     "Urlaubsangabe und ausgewählter Tagestyp müssen übereinstimmen.",
   DAY_TYPE_REQUIRED:
     "Wähle einen normalen Arbeitstag, Urlaubstag oder Feiertag.",
+  CORRECTION_PENDING:
+    "Für diesen Eintrag wartet bereits eine Korrektur auf Prüfung.",
+  DETAILS_REQUIRED:
+    "Ergänze Tätigkeit und Tagesart, bevor du den Eintrag einreichst.",
   DUPLICATE_CONFIRMATION_REQUIRED:
     "Der Mailserver könnte diese Nachricht bereits angenommen haben. Bestätige vor einem erneuten Versuch das Risiko einer doppelten Zustellung.",
   EXCESS_PAYMENT: "Die Zahlung übersteigt den offenen Betrag.",
