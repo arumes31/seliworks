@@ -27,6 +27,8 @@ type App struct {
 type Problem struct {
 	Status        int
 	Code, Message string
+	// Detail is language-neutral data, such as dates and names, shown after the localized message.
+	Detail string
 	// RetryAfter, when positive, is sent as the Retry-After header in seconds.
 	RetryAfter int
 }
@@ -43,7 +45,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 func fail(w http.ResponseWriter, r *http.Request, status int, code, msg string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": msg}, "request_id": w.Header().Get("X-Request-ID")})
+	failDetail(w, r, status, code, msg, "")
+}
+func failDetail(w http.ResponseWriter, r *http.Request, status int, code, msg, detail string) {
+	e := map[string]string{"code": code, "message": msg}
+	if detail != "" {
+		e["detail"] = detail
+	}
+	writeJSON(w, status, map[string]any{"error": e, "request_id": w.Header().Get("X-Request-ID")})
 }
 func handleError(w http.ResponseWriter, r *http.Request, err error) {
 	var p *Problem
@@ -53,15 +62,19 @@ func handleError(w http.ResponseWriter, r *http.Request, err error) {
 		if p.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(p.RetryAfter))
 		}
-		fail(w, r, p.Status, p.Code, p.Message)
+		failDetail(w, r, p.Status, p.Code, p.Message, p.Detail)
 	case errors.Is(err, pgx.ErrNoRows):
 		fail(w, r, 404, "NOT_FOUND", "Record not found")
 	case errors.As(err, &pe) && pe.Code == "23P01":
 		fail(w, r, 409, "INTERVAL_CONFLICT", "A time interval overlaps an existing record. Review the interval before saving.")
 	case errors.As(err, &pe) && (pe.Code == "23505" || pe.Code == "40001" || pe.Code == "40P01"):
 		fail(w, r, 409, "CONFLICT", "Another operation conflicts with this change. Refresh and review the record.")
-	case errors.As(err, &pe) && (pe.Code == "23514" || pe.Code == "23503" || pe.Code == "22P02" || pe.Code == "22007"):
+	case errors.As(err, &pe) && (pe.Code == "23514" || pe.Code == "23503" || pe.Code == "22P02" || pe.Code == "22007" || pe.Code == "22003" || pe.Code == "22008" || pe.Code == "22021" || pe.Code == "22P05"):
 		fail(w, r, 422, "VALIDATION", "Invalid record, interval or referenced value")
+	// fpdf refuses text its fonts cannot draw (emoji); older data can still contain it.
+	case strings.Contains(err.Error(), "character outside the supported range"):
+		p = pdfCharacterProblem()
+		fail(w, r, p.Status, p.Code, p.Message)
 	default:
 		level := slog.LevelError
 		if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
@@ -141,6 +154,8 @@ func (a *App) Handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if strings.HasPrefix(a.Config.AppURL, "https://") && !a.Config.HSTSProxyManaged {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")

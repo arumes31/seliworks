@@ -39,6 +39,10 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 422, "VALIDATION", "Provide valid effective times, the vacation-day answer, deductions and a reason for this correction")
 		return
 	}
+	if pdfUnsupported(in.Description, in.DeductionReason) {
+		handleError(w, r, pdfCharacterProblem())
+		return
+	}
 	id := r.PathValue("id")
 	tx, e := a.DB.Begin(r.Context())
 	if e != nil {

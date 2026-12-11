@@ -27,6 +27,7 @@ func renderInvoicePDF(d invoiceDocument) ([]byte, error) {
 	pdf.SetAuthor(d.Issuer.Name, true)
 	pdf.SetCreator("SeliWorks", true)
 	sectionTitle := "Work details / Leistungsübersicht"
+	sectionStartPage := 1
 	if d.Issuer.InvoiceLayout == "activity_rate" {
 		sectionTitle = "Activity / rate summary · Tätigkeit / Stundensatz"
 	}
@@ -41,7 +42,7 @@ func renderInvoicePDF(d invoiceDocument) ([]byte, error) {
 		pdf.SetDrawColor(245, 158, 11)
 		pdf.Line(16, 27, 194, 27)
 		pdf.SetXY(16, 32)
-		if pdf.PageNo() > 1 {
+		if pdf.PageNo() > sectionStartPage {
 			pdf.SetFont("Go", "", 9)
 			pdf.CellFormat(178, 8, sectionTitle+" (continued / Fortsetzung)", "B", 1, "L", false, 0, "")
 		}
@@ -174,6 +175,7 @@ func renderInvoicePDF(d invoiceDocument) ([]byte, error) {
 	pdf.MultiCell(178, 4, "Actual net duration; no time rounding. Displayed hours are informational.\nAmounts are allocated consistently and rounded to cents; tax is rounded once per invoice.\nTatsächliche Nettozeit ohne Zeitrundung. Beträge werden auf Cent gerundet, die Steuer einmal je Rechnung.", "", "L", false)
 	if d.Issuer.InvoiceLayout == "activity_rate" && d.Issuer.InvoiceAppendix {
 		sectionTitle = "Timesheet appendix / Zeitnachweis"
+		sectionStartPage = pdf.PageNo() + 1
 		pdf.AddPage()
 		pdf.SetFont("Go", "", 12)
 		pdf.MultiCell(178, 8, sectionTitle, "", "L", false)
@@ -273,4 +275,21 @@ func (a *App) invoicePDF(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.pdf"`, name))
 	http.ServeContent(w, r, name+".pdf", stat.ModTime(), file)
+}
+
+// pdfCharacterProblem explains text the PDF fonts cannot draw: characters outside the
+// Basic Multilingual Plane, such as emoji.
+func pdfCharacterProblem() *Problem {
+	return &Problem{Status: 422, Code: "PDF_UNSUPPORTED_CHARACTER", Message: "Text contains a character that invoices and timesheets cannot show, such as an emoji. Remove it and try again"}
+}
+
+func pdfUnsupported(texts ...string) bool {
+	for _, s := range texts {
+		for _, r := range s {
+			if r > 0xFFFF {
+				return true
+			}
+		}
+	}
+	return false
 }
