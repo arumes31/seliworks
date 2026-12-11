@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"math/big"
 	"net/http"
 )
 
@@ -57,8 +58,9 @@ func (a *App) saveDayPricing(w http.ResponseWriter, r *http.Request) {
 			fail(w, r, 422, "VALIDATION", "Select percentage or additional amount per hour with a decimal value")
 			return
 		}
-		if _, e := decimalUnits(*in.Value, 4); e != nil {
-			fail(w, r, 422, "VALIDATION", "Use a nonnegative decimal with at most four fractional digits")
+		// Caps catch typos such as a missing decimal point: 1000 % or 1000 per hour.
+		if units, e := decimalUnits(*in.Value, 4); e != nil || units.Cmp(big.NewInt(10_000_000)) > 0 {
+			fail(w, r, 422, "VALIDATION", "Use a nonnegative decimal up to 1000 with at most four fractional digits")
 			return
 		}
 	}
@@ -68,6 +70,10 @@ func (a *App) saveDayPricing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if e = lockPricing(r.Context(), tx, true); e != nil {
+		handleError(w, r, e)
+		return
+	}
 	var before []byte
 	var version int64
 	e = tx.QueryRow(r.Context(), `SELECT to_jsonb(p)||jsonb_build_object('value',value::text),version FROM special_day_pricing p WHERE day_type=$1 FOR UPDATE`, kind).Scan(&before, &version)
@@ -83,6 +89,9 @@ func (a *App) saveDayPricing(w http.ResponseWriter, r *http.Request) {
 	e = tx.QueryRow(r.Context(), `UPDATE special_day_pricing SET mode=$2,value=$3,version=version+1 WHERE day_type=$1 RETURNING jsonb_build_object('day_type',day_type,'mode',mode,'value',value::text,'version',version)`, kind, in.Mode, in.Value).Scan(&after)
 	if e == nil {
 		e = a.audit(r.Context(), tx, actor(r).ID, "pricing.special_day_changed", kind, json.RawMessage(before), json.RawMessage(after))
+	}
+	if e == nil {
+		_, e = a.repriceApproved(r.Context(), tx, actor(r).ID, "pricing.special_day_changed", "true")
 	}
 	if e == nil {
 		e = tx.Commit(r.Context())

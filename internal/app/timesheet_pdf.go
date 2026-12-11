@@ -15,6 +15,13 @@ func timesheetDuration(us int64) string {
 	return fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
 }
 
+// wholeSecondParts truncates gross, net and deduction to whole seconds and derives the breaks
+// from them, so every printed line and the totals add up exactly while net stays exact.
+func wholeSecondParts(grossUS, netUS, deductionUS int64) (gross, breaks, deduction, net int64) {
+	gross, deduction, net = grossUS/1_000_000*1_000_000, deductionUS/1_000_000*1_000_000, netUS/1_000_000*1_000_000
+	return gross, max(0, gross-net-deduction), deduction, net
+}
+
 func renderTimesheetPDF(d timesheetDocument) ([]byte, error) {
 	return renderTimesheetPDFs([]timesheetDocument{d}, false)
 }
@@ -98,18 +105,23 @@ func renderTimesheetPDFs(docs []timesheetDocument, team bool) ([]byte, error) {
 			if strings.TrimSpace(e.Description) != "" {
 				lines = append(lines, invoicePDFLine{9, 5, e.Description})
 			}
-			lines = append(lines, invoicePDFLine{9, 5, tr("Brutto", "Gross") + ": " + timesheetDuration(e.GrossUS) + "   " + tr("Pausen", "Breaks") + ": " + timesheetDuration(e.BreakUS) + "   " + tr("Zusätzlicher Abzug", "Additional deduction") + ": " + timesheetDuration(e.DeductionUS)})
+			gross, breaks, deduction, net := wholeSecondParts(e.GrossUS, e.NetUS, e.DeductionUS)
+			lines = append(lines, invoicePDFLine{9, 5, tr("Brutto", "Gross") + ": " + timesheetDuration(gross) + "   " + tr("Pausen", "Breaks") + ": " + timesheetDuration(breaks) + "   " + tr("Zusätzlicher Abzug", "Additional deduction") + ": " + timesheetDuration(deduction)})
 			if e.DeductionUS > 0 && e.DeductionReason != "" {
 				lines = append(lines, invoicePDFLine{9, 5, e.DeductionReason})
 			}
-			lines = append(lines, invoicePDFLine{10, 6, tr("Nettozeit", "Net time") + ": " + timesheetDuration(e.NetUS)})
+			lines = append(lines, invoicePDFLine{10, 6, tr("Nettozeit", "Net time") + ": " + timesheetDuration(net)})
 			drawInvoiceDetailBlock(pdf, measure, lines)
-			totals.Gross += e.GrossUS
-			totals.Break += e.BreakUS
-			totals.Deduction += e.DeductionUS
-			totals.Net += e.NetUS
+			totals.Gross += gross
+			totals.Break += breaks
+			totals.Deduction += deduction
+			totals.Net += net
 		}
-		drawInvoiceDetailBlock(pdf, measure, []invoicePDFLine{{11, 7, tr("Gesamt", "Total")}, {9, 5, fmt.Sprintf("%d %s", len(d.Items), tr("Einträge", "entries"))}, {9, 5, tr("Brutto", "Gross") + ": " + timesheetDuration(totals.Gross)}, {9, 5, tr("Pausen", "Breaks") + ": " + timesheetDuration(totals.Break)}, {9, 5, tr("Zusätzlicher Abzug", "Additional deduction") + ": " + timesheetDuration(totals.Deduction)}, {11, 7, tr("Nettozeit", "Net time") + ": " + timesheetDuration(totals.Net)}})
+		entriesLabel := tr("Einträge", "entries")
+		if len(d.Items) == 1 {
+			entriesLabel = tr("Eintrag", "entry")
+		}
+		drawInvoiceDetailBlock(pdf, measure, []invoicePDFLine{{11, 7, tr("Gesamt", "Total")}, {9, 5, fmt.Sprintf("%d %s", len(d.Items), entriesLabel)}, {9, 5, tr("Brutto", "Gross") + ": " + timesheetDuration(totals.Gross)}, {9, 5, tr("Pausen", "Breaks") + ": " + timesheetDuration(totals.Break)}, {9, 5, tr("Zusätzlicher Abzug", "Additional deduction") + ": " + timesheetDuration(totals.Deduction)}, {11, 7, tr("Nettozeit", "Net time") + ": " + timesheetDuration(totals.Net)}})
 	}
 	var out bytes.Buffer
 	if err = pdf.Output(&out); err != nil {

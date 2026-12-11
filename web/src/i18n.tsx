@@ -100,7 +100,7 @@ export const en = {
   hourlyExtra: "Extra amount per hour",
   notConfigured: "Not configured",
   specialDayHistory:
-    "Changes apply to new approvals. For approved, unbilled work, edit and save the entry, then review and approve it again. Issued invoices retain their frozen prices.",
+    "Saving reprices approved work that is not yet invoiced. Issued invoices retain their frozen prices.",
   specialDayPolicy: "Special-day pricing",
   decimalHint:
     "Use a decimal point and up to 4 decimal places, without thousands separators.",
@@ -323,7 +323,6 @@ export const en = {
   organization: "Organization name",
   bank: "Bank details",
   tax: "Tax percentage",
-  taxConfirmed: "Tax treatment has been explicitly configured",
   prefix: "Invoice prefix",
   paymentDays: "Payment terms (days)",
   longHours: "Long-session reminder (hours)",
@@ -389,7 +388,7 @@ export const en = {
   noConnection: "Connection unavailable",
   records: "records",
   taxSetup:
-    "Confirm your organization identity, bank details and tax treatment before issuing invoices.",
+    "Confirm your organization identity, bank details before issuing invoices.",
   safety: "Time is recorded securely on your server.",
   allTime: "All time",
   deleteBreak: "Remove break",
@@ -420,6 +419,10 @@ export const en = {
   record: "Record",
   rejected: "Changes requested",
   select: "Choose…",
+  selectEntry: "Select",
+  unpricedApprovedWarning:
+    "Saved. Some approved work that is not invoiced yet has no matching hourly rate. Add a rate that covers it before invoicing. Entries without a rate",
+  skipToContent: "Skip to content",
   sort: "Sort by",
   newest: "Newest first",
   oldest: "Oldest first",
@@ -534,7 +537,7 @@ export const de: Record<Key, string> = {
   hourlyExtra: "Zusätzlich pro Stunde",
   notConfigured: "Nicht konfiguriert",
   specialDayHistory:
-    "Änderungen gelten für neue Genehmigungen. Bearbeite und speichere bereits genehmigte, unverrechnete Einträge und prüfe und genehmige sie erneut. Ausgestellte Rechnungen behalten ihre eingefrorenen Preise.",
+    "Beim Speichern werden genehmigte, noch nicht verrechnete Einträge neu bepreist. Ausgestellte Rechnungen behalten ihre eingefrorenen Preise.",
   specialDayPolicy: "Tageszuschlag",
   decimalHint:
     "Komma oder Punkt als Dezimaltrenner verwenden, maximal 4 Nachkommastellen, ohne Tausendertrennzeichen.",
@@ -763,7 +766,6 @@ export const de: Record<Key, string> = {
   organization: "Name der Organisation",
   bank: "Bankverbindung",
   tax: "Steuersatz in Prozent",
-  taxConfirmed: "Steuerliche Behandlung wurde ausdrücklich konfiguriert",
   prefix: "Rechnungspräfix",
   paymentDays: "Zahlungsziel (Tage)",
   longHours: "Erinnerung bei langer Arbeitszeit (Stunden)",
@@ -829,7 +831,7 @@ export const de: Record<Key, string> = {
   noConnection: "Verbindung nicht verfügbar",
   records: "Einträge",
   taxSetup:
-    "Prüfe Organisationsdaten, Bankverbindung und steuerliche Behandlung vor der Rechnungsausstellung.",
+    "Prüfe Organisationsdaten und Bankverbindung vor der Rechnungsausstellung.",
   safety: "Deine Zeit wird sicher auf deinem Server erfasst.",
   allTime: "Gesamter Zeitraum",
   deleteBreak: "Pause entfernen",
@@ -861,6 +863,10 @@ export const de: Record<Key, string> = {
   record: "Eintrag",
   rejected: "Änderungen angefordert",
   select: "Bitte wählen…",
+  selectEntry: "Auswählen",
+  unpricedApprovedWarning:
+    "Gespeichert. Für einen Teil der freigegebenen, noch nicht verrechneten Arbeit gibt es keinen passenden Stundensatz. Lege vor der Rechnung einen passenden Stundensatz an. Einträge ohne Stundensatz",
+  skipToContent: "Zum Inhalt springen",
   sort: "Sortieren nach",
   newest: "Neueste zuerst",
   oldest: "Älteste zuerst",

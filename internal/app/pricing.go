@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -180,16 +181,6 @@ func unclaimedIntervals(start, stop time.Time, claims []priceInterval) []priceIn
 	}
 	return parts
 }
-func calculatePrice(start, stop time.Time, breaks []priceInterval, rules []priceRule, nonBillable bool) (PriceSnapshot, error) {
-	return calculateAdjustedPrice(start, stop, breaks, rules, nonBillable, 0, false)
-}
-func calculateAdjustedPrice(start, stop time.Time, breaks []priceInterval, rules []priceRule, nonBillable bool, deduction int64, vacation bool) (PriceSnapshot, error) {
-	dayType := "REGULAR"
-	if vacation {
-		dayType = "VACATION"
-	}
-	return calculatePolicyPrice(start, stop, breaks, rules, nonBillable, deduction, dayType, nil)
-}
 func calculatePolicyPrice(start, stop time.Time, breaks []priceInterval, rules []priceRule, nonBillable bool, deduction int64, dayType string, policy *DayPricingPolicy) (PriceSnapshot, error) {
 	if dayType == "" {
 		dayType = "REGULAR"
@@ -253,7 +244,8 @@ func calculatePolicyPrice(start, stop time.Time, breaks []priceInterval, rules [
 		return s, problem(422, "AMOUNT_TOO_LARGE", "Calculated charges exceed the supported range. Review the hourly rate and surcharge")
 	}
 	s.Net = moneyString(cents.Int64())
-	if specialDay(dayType) && appliedPolicy == nil {
+	// A missing rate wins over a missing day policy, so approval can block it (empty UnpricedReason).
+	if specialDay(dayType) && appliedPolicy == nil && s.Priced {
 		s.Priced = false
 		s.UnpricedReason = dayType + "_POLICY_REQUIRED"
 	}
@@ -366,4 +358,93 @@ func loadPriceBreaks(ctx context.Context, q querier, id string) ([]priceInterval
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// lockPricing orders approvals against price changes. Approvals share the lock; saving a rate,
+// day policy or tax and creating an invoice take it exclusively as their first statement, before any
+// row lock, so a reprice never misses an approval in flight and the lock order cannot deadlock.
+func lockPricing(ctx context.Context, tx pgx.Tx, exclusive bool) error {
+	fn := "pg_advisory_xact_lock_shared"
+	if exclusive {
+		fn = "pg_advisory_xact_lock"
+	}
+	_, err := tx.Exec(ctx, `SELECT `+fn+`(hashtext('seliworks.pricing'))`)
+	return err
+}
+
+// unpricedSnapshot reports approved billable work that no hourly rate covers.
+func unpricedSnapshot(snapshot any) bool {
+	s, ok := snapshot.(PriceSnapshot)
+	return ok && !s.NonBillable && !s.Priced && s.UnpricedReason == ""
+}
+
+// repriceApproved gives approved work that is not on an invoice yet the current rates, so a rate
+// saved later also applies to older entries. filter is an SQL condition on work_sessions s.
+// It returns how many of those entries no rate covers.
+func (a *App) repriceApproved(ctx context.Context, tx pgx.Tx, actorID, reason, filter string, args ...any) (int, error) {
+	if err := lockPricing(ctx, tx, true); err != nil {
+		return 0, err
+	}
+	rows, err := tx.Query(ctx, `SELECT s.id::text,s.version,p.snapshot FROM work_sessions s JOIN approvals p ON p.session_id=s.id AND p.source_version=s.version WHERE s.state='APPROVED' AND (`+filter+`) ORDER BY s.id FOR UPDATE OF s`, args...)
+	if err != nil {
+		return 0, err
+	}
+	type approved struct {
+		id       string
+		version  int64
+		snapshot []byte
+	}
+	list := []approved{}
+	for rows.Next() {
+		var v approved
+		if err = rows.Scan(&v.id, &v.version, &v.snapshot); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		list = append(list, v)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return 0, err
+	}
+	unpriced := 0
+	for _, v := range list {
+		// Checked after the lock in its own statement, so an invoice that committed while we waited is seen.
+		var reserved bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM invoice_allocations WHERE session_id=$1 AND active)`, v.id).Scan(&reserved); err != nil {
+			return 0, err
+		}
+		if reserved {
+			continue
+		}
+		snapshot, err := a.pricingSnapshot(ctx, tx, v.id)
+		if err != nil {
+			return 0, err
+		}
+		if unpricedSnapshot(snapshot) {
+			unpriced++
+		}
+		raw := mustJSON(snapshot)
+		var same bool
+		if err = tx.QueryRow(ctx, `SELECT $1::jsonb=$2::jsonb`, v.snapshot, raw).Scan(&same); err != nil {
+			return 0, err
+		}
+		if same {
+			continue
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO approvals(session_id,source_version,actor_id,snapshot) VALUES($1,$2,$3,$4)`, v.id, v.version+1, actorID, raw); err != nil {
+			return 0, err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE work_sessions SET version=version+1,updated_at=clock_timestamp() WHERE id=$1`, v.id); err != nil {
+			return 0, err
+		}
+		// Repricing leaves the recorded times alone, so pending corrections stay reviewable.
+		if _, err = tx.Exec(ctx, `UPDATE corrections SET source_version=$3 WHERE session_id=$1 AND source_version=$2 AND state='PENDING'`, v.id, v.version, v.version+1); err != nil {
+			return 0, err
+		}
+		if err = a.audit(ctx, tx, actorID, "work.repriced", v.id, json.RawMessage(v.snapshot), map[string]any{"snapshot": snapshot, "reason": reason}); err != nil {
+			return 0, err
+		}
+	}
+	return unpriced, nil
 }

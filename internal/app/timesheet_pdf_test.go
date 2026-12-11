@@ -115,3 +115,26 @@ func TestTimesheetPDFLongActivities(t *testing.T) {
 	pdfMarkerPage(t, pages, "DESCRIPTIONAFTER")
 	writePaginationArtifact(t, "timesheet-activities", raw)
 }
+
+func TestWholeSecondPartsAddUp(t *testing.T) {
+	// Timer pauses are stored in microseconds; printed parts must still add up.
+	gross, breaks, deduction, net := wholeSecondParts(277323139, 206694102, 0)
+	if gross != 277_000_000 || breaks != 71_000_000 || deduction != 0 || net != 206_000_000 {
+		t.Fatalf("parts = %d %d %d %d", gross, breaks, deduction, net)
+	}
+	if timesheetDuration(gross-breaks-deduction) != timesheetDuration(net) {
+		t.Fatal("printed net differs from printed gross minus breaks")
+	}
+	if _, _, _, net = wholeSecondParts(1_500_000, 1_900_000, 0); net != 1_000_000 {
+		t.Fatalf("net must stay the truncated net, got %d", net)
+	}
+}
+
+func TestPDFUnsupportedCharacters(t *testing.T) {
+	if pdfUnsupported("Fütterung", "一", "Grüße · €") {
+		t.Fatal("characters the fonts can draw were rejected")
+	}
+	if !pdfUnsupported("ok", "Kühe 🐄") {
+		t.Fatal("emoji accepted")
+	}
+}
