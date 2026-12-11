@@ -294,6 +294,7 @@ Changed by the December 2026 audit:
 - **Failed logins are logged** as warnings with the request ID, the internal user ID (empty for unknown accounts) and the reason. The email address is not logged.
 - **`Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy`** are set to `same-origin`.
 - **Go 1.27.5.** The toolchain moved from 1.27.4, which had two standard-library vulnerabilities reachable from this code (GO-2026-7038 in `encoding/json`, GO-2026-7052 in HTTP/2).
+- **Patched runtime image.** Alpine 3.24.4 with `busybox` 1.37.0-r32 and OpenSSL 3.5.10, which fix seven high-severity findings of the container scan.
 
 Known limits, by design or not yet built:
 
