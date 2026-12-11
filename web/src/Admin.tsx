@@ -384,7 +384,7 @@ export function Entries({
             <table>
               <thead>
                 <tr>
-                  <th>{t("select")}</th>
+                  <th>{t("selectEntry")}</th>
                   <th>{t("worker")}</th>
                   <th>{t("farm")}</th>
                   <th>{t("activity")}</th>
@@ -401,7 +401,7 @@ export function Entries({
                       {entry.state === "SUBMITTED" && (
                         <input
                           type="checkbox"
-                          aria-label={`${t("select")} ${entry.worker_name} ${date(entry.started_at)}`}
+                          aria-label={`${t("selectEntry")} ${entry.worker_name} ${date(entry.started_at)}`}
                           checked={checked.some((item) => item.id === entry.id)}
                           onChange={(e) =>
                             setChecked(
