@@ -163,8 +163,9 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 401, "INVALID_CREDENTIALS", "Email or password is incorrect")
 		return
 	}
-	// Only a caller who knows the password reaches this point, so a tight account-wide
-	// limit on second-factor guesses cannot be used to lock the owner out.
+	// Only a caller who knows the password reaches this point, so strangers cannot use this
+	// tight account-wide limit against the owner. Someone who does know the password can
+	// block code logins for the rest of the window; passkey login is not affected.
 	if strings.TrimSpace(in.TOTPCode) != "" {
 		if e := a.limit(r.Context(), "login-mfa:"+u.ID, 10); e != nil {
 			slog.Warn("login failed", "request_id", w.Header().Get("X-Request-ID"), "user_id", u.ID, "reason", "mfa_rate_limit")
