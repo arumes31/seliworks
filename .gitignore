@@ -34,6 +34,7 @@ backups/
 !internal/app/billing_integration_test.go
 !internal/app/totp_test.go
 !internal/app/retention_test.go
+!internal/app/login_hardening_test.go
 *.test.*
 *.spec.*
 web/test/*
@@ -72,4 +73,5 @@ Thumbs.db
 .stfolder/
 .stignore
 strix_runs/
+graphify-out/
 
