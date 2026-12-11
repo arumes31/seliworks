@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
+	"math/big"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -169,7 +170,8 @@ func (a *App) updateWorker(w http.ResponseWriter, r *http.Request) {
 	if e == nil && (next.Email != old.Email || next.IsAdmin != old.IsAdmin || next.IsWorker != old.IsWorker || next.Active != old.Active) {
 		_, e = tx.Exec(r.Context(), `DELETE FROM auth_sessions WHERE user_id=$1`, id)
 	}
-	if e == nil && in.Active != nil && !*in.Active {
+	// A setup link sent to the old address must not stay valid after an email change.
+	if e == nil && (in.Active != nil && !*in.Active || next.Email != old.Email) {
 		_, e = tx.Exec(r.Context(), `DELETE FROM invitations WHERE user_id=$1 AND used_at IS NULL`, id)
 	}
 	if e == nil {
@@ -345,7 +347,12 @@ func (a *App) approve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	state, version, e := lockOwned(r.Context(), tx, id, actor(r))
+	e = lockPricing(r.Context(), tx, false)
+	var state string
+	var version int64
+	if e == nil {
+		state, version, e = lockOwned(r.Context(), tx, id, actor(r))
+	}
 	if e == nil && version != in.Version {
 		e = versionConflict()
 	}
@@ -361,6 +368,9 @@ func (a *App) approve(w http.ResponseWriter, r *http.Request) {
 	var snapshot any
 	if e == nil {
 		snapshot, e = a.pricingSnapshot(r.Context(), tx, id)
+	}
+	if e == nil && unpricedSnapshot(snapshot) {
+		e = problem(422, "APPROVAL_RATE_REQUIRED", "No hourly rate covers this work. Add a rate for this customer and worker before approving")
 	}
 	if e == nil {
 		_, e = tx.Exec(r.Context(), `INSERT INTO approvals(session_id,source_version,actor_id,snapshot) VALUES($1,$2,$3,$4)`, id, version+1, actor(r).ID, mustJSON(snapshot))
@@ -461,6 +471,10 @@ func (a *App) manual(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 422, "VALIDATION", "Provide explicit offset-bearing times, work details and justification")
 		return
 	}
+	if pdfUnsupported(in.Description) {
+		handleError(w, r, pdfCharacterProblem())
+		return
+	}
 	tx, e := a.DB.Begin(r.Context())
 	if e != nil {
 		handleError(w, r, e)
@@ -532,6 +546,11 @@ func (a *App) reviewCorrection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	// Shared pricing lock before row locks, so a concurrent reprice cannot deadlock with this review.
+	if e = lockPricing(r.Context(), tx, false); e != nil {
+		handleError(w, r, e)
+		return
+	}
 	id := r.PathValue("id")
 	var sid, owner, state string
 	var version int64
@@ -619,7 +638,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		Email                 string  `json:"email"`
 		Bank                  string  `json:"bank_details"`
 		Tax                   string  `json:"tax_percent"`
-		TaxConfirmed          bool    `json:"tax_confirmed"`
+		TaxConfirmed          bool    `json:"tax_confirmed"` // ignored: still sent by clients from before #81
 		Prefix                string  `json:"invoice_prefix"`
 		PaymentDays           int     `json:"payment_days"`
 		LongHours             int     `json:"long_session_hours"`
@@ -643,6 +662,20 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, 422, "VALIDATION", "Use a security retention period from 1 to 3650 days and policy notes up to 2000 characters")
 		return
 	}
+	text := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	if units, e := decimalUnits(in.Tax, 4); e != nil || units.Cmp(big.NewInt(1_000_000)) > 0 {
+		fail(w, r, 422, "VALIDATION", "Use a tax rate from 0 to 100 percent with at most four decimal places")
+		return
+	}
+	if pdfUnsupported(in.Name, in.Address, in.Bank, in.Email, in.Prefix, text(in.TaxIdentifier), text(in.InvoiceFooter)) {
+		handleError(w, r, pdfCharacterProblem())
+		return
+	}
 	if _, e := time.LoadLocation(in.Timezone); e != nil || !checkName(in.Name) || len(in.Address) > 2000 || len(in.Bank) > 2000 || len(in.Prefix) < 1 || len(in.Prefix) > 20 || in.PaymentDays < 0 || in.PaymentDays > 365 || in.LongHours < 1 || in.LongHours > 744 {
 		fail(w, r, 422, "VALIDATION", "Check organization settings, timezone and invoice fields")
 		return
@@ -653,17 +686,25 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	if e = lockPricing(r.Context(), tx, true); e != nil {
+		handleError(w, r, e)
+		return
+	}
 	var before []byte
 	e = tx.QueryRow(r.Context(), `SELECT to_jsonb(o) FROM organization o FOR UPDATE`).Scan(&before)
 	var raw []byte
 	if e == nil {
-		e = tx.QueryRow(r.Context(), `UPDATE organization SET name=$1,timezone=$2,currency=$3,address=$4,email=$5,bank_details=$6,tax_percent=$7,tax_confirmed=$8,invoice_prefix=$9,payment_days=$10,long_session_hours=$11,tax_identifier=coalesce($13,tax_identifier),invoice_footer=coalesce($14,invoice_footer),invoice_layout=coalesce($15,invoice_layout),invoice_appendix=coalesce($16,invoice_appendix),security_retention_days=coalesce($17,security_retention_days),retention_notes=coalesce($18,retention_notes),version=version+1 WHERE version=$12 RETURNING to_jsonb(organization)`, in.Name, in.Timezone, in.Currency, in.Address, in.Email, in.Bank, in.Tax, in.TaxConfirmed, in.Prefix, in.PaymentDays, in.LongHours, in.Version, in.TaxIdentifier, in.InvoiceFooter, in.InvoiceLayout, in.InvoiceAppendix, in.SecurityRetentionDays, in.RetentionNotes).Scan(&raw)
+		e = tx.QueryRow(r.Context(), `UPDATE organization SET name=$1,timezone=$2,currency=$3,address=$4,email=$5,bank_details=$6,tax_percent=$7,invoice_prefix=$8,payment_days=$9,long_session_hours=$10,tax_identifier=coalesce($12,tax_identifier),invoice_footer=coalesce($13,invoice_footer),invoice_layout=coalesce($14,invoice_layout),invoice_appendix=coalesce($15,invoice_appendix),security_retention_days=coalesce($16,security_retention_days),retention_notes=coalesce($17,retention_notes),version=version+1 WHERE version=$11 RETURNING (to_jsonb(organization)-'id')||jsonb_build_object('tax_percent',tax_percent::text)`, in.Name, in.Timezone, in.Currency, in.Address, in.Email, in.Bank, in.Tax, in.Prefix, in.PaymentDays, in.LongHours, in.Version, in.TaxIdentifier, in.InvoiceFooter, in.InvoiceLayout, in.InvoiceAppendix, in.SecurityRetentionDays, in.RetentionNotes).Scan(&raw)
 		if e == pgx.ErrNoRows {
 			e = versionConflict()
 		}
 	}
 	if e == nil {
 		e = a.audit(r.Context(), tx, actor(r).ID, "organization.update", "organization", json.RawMessage(before), json.RawMessage(raw))
+	}
+	// Tax and timezone feed approved prices, so work not invoiced yet follows the new settings.
+	if e == nil {
+		_, e = a.repriceApproved(r.Context(), tx, actor(r).ID, "organization.update", "true")
 	}
 	if e == nil {
 		e = tx.Commit(r.Context())

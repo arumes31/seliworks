@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -156,5 +157,38 @@ func TestCookieSecurityRetryAfter(t *testing.T) {
 	handleError(w, httptest.NewRequest("GET", "/", nil), problem(409, "CONFLICT", "x"))
 	if w.Header().Get("Retry-After") != "" {
 		t.Fatal("Retry-After sent without a retry hint")
+	}
+}
+
+// setupTokenFromURL is untagged so integration and local unit tests share it.
+//
+//nolint:unused // untagged callers are local, unpublished tests
+func setupTokenFromURL(s string) string {
+	parts := strings.Split(s, "/#setup/")
+	if len(parts) != 2 {
+		return ""
+	}
+	return parts[1]
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	a := &App{Config: Config{AppURL: "https://work.example.com"}}
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/not-found", nil))
+	for name, want := range map[string]string{
+		"X-Content-Type-Options":       "nosniff",
+		"X-Frame-Options":              "DENY",
+		"Referrer-Policy":              "same-origin",
+		"Strict-Transport-Security":    "max-age=31536000",
+		"Cross-Origin-Opener-Policy":   "same-origin",
+		"Cross-Origin-Resource-Policy": "same-origin",
+		"Cache-Control":                "no-store",
+	} {
+		if got := w.Header().Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("Content-Security-Policy = %q", csp)
 	}
 }

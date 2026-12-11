@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="t d">
+  <title id="t">How work flows through SeliWorks</title>
+  <desc id="d">Workers start work, then document activities and breaks. Administrators approve the entries and create invoices and timesheet PDFs.</desc>
+  <rect width="1200" height="300" rx="24" fill="#fff8ee"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" text-anchor="middle">
+    <g fill="none" stroke="#a85b00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M268 132h52M310 120l12 12-12 12"/>
+      <path d="M560 132h52M602 120l12 12-12 12"/>
+      <path d="M852 132h52M894 120l12 12-12 12"/>
+    </g>
+    <g>
+      <rect x="40" y="40" width="220" height="184" rx="20" fill="#fbbf24"/>
+      <text x="150" y="92" font-size="22" fill="#5b4a2e">1 · Worker</text>
+      <text x="150" y="136" font-size="34" font-weight="700" fill="#26221b">Start</text>
+      <text x="150" y="176" font-size="20" fill="#26221b">Phone away,</text>
+      <text x="150" y="202" font-size="20" fill="#26221b">clock keeps running</text>
+    </g>
+    <g>
+      <rect x="332" y="40" width="220" height="184" rx="20" fill="#fff" stroke="#e9b25c" stroke-width="3"/>
+      <text x="442" y="92" font-size="22" fill="#5b4a2e">2 · Worker</text>
+      <text x="442" y="136" font-size="34" font-weight="700" fill="#26221b">Document</text>
+      <text x="442" y="176" font-size="20" fill="#26221b">Activities, breaks,</text>
+      <text x="442" y="202" font-size="20" fill="#26221b">day type, note</text>
+    </g>
+    <g>
+      <rect x="624" y="40" width="220" height="184" rx="20" fill="#fff" stroke="#e9b25c" stroke-width="3"/>
+      <text x="734" y="92" font-size="22" fill="#5b4a2e">3 · Admin</text>
+      <text x="734" y="136" font-size="34" font-weight="700" fill="#26221b">Approve</text>
+      <text x="734" y="176" font-size="20" fill="#26221b">Review, correct,</text>
+      <text x="734" y="202" font-size="20" fill="#26221b">price with rates</text>
+    </g>
+    <g>
+      <rect x="916" y="40" width="244" height="184" rx="20" fill="#26221b"/>
+      <text x="1038" y="92" font-size="22" fill="#ffc864">4 · Admin</text>
+      <text x="1038" y="136" font-size="34" font-weight="700" fill="#fff8ee">Invoice</text>
+      <text x="1038" y="176" font-size="20" fill="#fff8ee">Invoice and</text>
+      <text x="1038" y="202" font-size="20" fill="#fff8ee">timesheet PDFs</text>
+    </g>
+    <text x="600" y="270" font-size="20" fill="#5b4a2e">Every change is audited. Invoiced work keeps its price.</text>
+  </g>
+</svg>
