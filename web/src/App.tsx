@@ -351,7 +351,7 @@ export default function App() {
       ) : (
         <div className={`app-shell ${isAdmin ? "admin-mode" : "worker-mode"}`}>
           <a className="skip-link" href="#main">
-            {t("work")}
+            {t("skipToContent")}
           </a>
           <aside
             className={`sidebar ${mobileOpen ? "open" : ""}`}

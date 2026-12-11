@@ -186,6 +186,18 @@ func TestInvitationSecurityPreservesOnboarding(t *testing.T) {
 	}
 }
 
+func TestInvitationSecurityEmailChangeRevokesLink(t *testing.T) {
+	a, admin := invitationSecurityFixture(t)
+	created := invitationSecurityOK(t, invitationSecurityCall(a, admin, a.createWorker, "", map[string]any{"name": "Pending worker", "email": "typo@example.test", "is_worker": true, "is_admin": false}))
+	id := created["id"].(string)
+	raw := invitationSecurityIssue(t, a, admin, id)
+	invitationSecurityOK(t, invitationSecurityCall(a, admin, a.updateWorker, id, map[string]any{"version": created["version"], "email": "right@example.test"}))
+	if w := invitationSecurityRedeem(a, raw); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "INVALID_INVITATION") {
+		t.Fatalf("link sent to the old address still works: status %d", w.Code)
+	}
+	invitationSecurityOK(t, invitationSecurityRedeem(a, invitationSecurityIssue(t, a, admin, id)))
+}
+
 func TestInvitationSecurityFailedChangesKeepLink(t *testing.T) {
 	for _, action := range []string{"wrong_password", "invalid_mfa", "version_conflict", "last_admin"} {
 		t.Run(action, func(t *testing.T) {
