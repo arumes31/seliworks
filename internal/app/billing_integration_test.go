@@ -379,3 +379,109 @@ func TestPostgresRatesApplyToOlderApprovedWork(t *testing.T) {
 		t.Fatalf("create invoice = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestPostgresLocalQAFindings(t *testing.T) {
+	a, user, farm := billingTestApp(t)
+	ctx := context.Background()
+	var activity, otherFarm string
+	if err := a.DB.QueryRow(ctx, `SELECT id::text FROM activities LIMIT 1`).Scan(&activity); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DB.QueryRow(ctx, `INSERT INTO farms(name,address) VALUES('Nachbarhof','Feldweg 2') RETURNING id::text`).Scan(&otherFarm); err != nil {
+		t.Fatal(err)
+	}
+	work := func(farmID, state, start, stop string, version int, withActivity bool) string {
+		var id string
+		if err := a.DB.QueryRow(ctx, `INSERT INTO work_sessions(worker_id,farm_id,activity_id,day_type,started_at,stopped_at,effective_start,effective_stop,state,version,created_by,updated_at) VALUES($1,$2,CASE WHEN $7 THEN $8::uuid END,CASE WHEN $7 THEN 'REGULAR' END,$3,$4,$3,$4,$5,$6,$1,clock_timestamp()) RETURNING id::text`, user.ID, farmID, start, stop, state, version, withActivity, activity).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	approved := func(farmID, start, stop string) string {
+		id := work(farmID, "APPROVED", start, stop, 2, true)
+		tx, err := a.DB.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		snapshot, err := a.pricingSnapshot(ctx, tx, id)
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO approvals(session_id,source_version,actor_id,snapshot) VALUES($1,2,$2,$3)`, id, user.ID, mustJSON(snapshot))
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	expect := func(rec *httptest.ResponseRecorder, status int, code string) {
+		t.Helper()
+		if rec.Code != status || !strings.Contains(rec.Body.String(), code) {
+			t.Fatalf("want %d %s, got %d %s", status, code, rec.Code, rec.Body)
+		}
+	}
+
+	// Corrections: no future end, no duplicate pending request, and repricing keeps them reviewable.
+	old := approved(farm, "2026-03-03T17:00:00Z", "2026-03-03T20:00:00Z")
+	expect(billingRequest(t, a, user, a.requestCorrection, "/c", old, "c-1", `{"version":2,"requested_start":"2026-03-03T16:00:00Z","requested_stop":"2099-01-01T00:00:00Z","reason":"later"}`), 422, "FUTURE_WORK")
+	correction := `{"version":2,"requested_start":"2026-03-03T16:00:00Z","requested_stop":"2026-03-03T20:00:00Z","reason":"started earlier"}`
+	expect(billingRequest(t, a, user, a.requestCorrection, "/c", old, "c-2", correction), 201, "PENDING")
+	expect(billingRequest(t, a, user, a.requestCorrection, "/c", old, "c-3", correction), 409, "CORRECTION_PENDING")
+
+	// Work on another farm stays without a rate; the rate save reports it.
+	approved(otherFarm, "2026-03-04T17:00:00Z", "2026-03-04T18:00:00Z")
+	rate := fmt.Sprintf(`{"worker_id":%q,"farm_id":%q,"hourly_rate":"18","effective_from":"2026-01-01T00:00:00Z","version":0}`, user.ID, farm)
+	expect(billingRequest(t, a, user, a.saveRate, "/api/v1/admin/rates", "", "rate-1", rate), 200, `"unpriced_approved":1`)
+	var version, correctionVersion int64
+	if err := a.DB.QueryRow(ctx, `SELECT s.version,c.source_version FROM work_sessions s JOIN corrections c ON c.session_id=s.id WHERE s.id=$1`, old).Scan(&version, &correctionVersion); err != nil {
+		t.Fatal(err)
+	}
+	if version != 3 || correctionVersion != 3 {
+		t.Fatalf("reprice must carry the pending correction along: session v%d, correction v%d", version, correctionVersion)
+	}
+
+	// Saving a day policy reprices approved holiday work that is not invoiced yet.
+	holiday := approved(farm, "2026-03-05T17:00:00Z", "2026-03-05T18:00:00Z")
+	for _, q := range []string{`UPDATE work_sessions SET day_type='HOLIDAY' WHERE id=$1`, `UPDATE approvals SET snapshot=jsonb_set(snapshot,'{day_type}','"HOLIDAY"') WHERE session_id=$1`} {
+		if _, err := a.DB.Exec(ctx, q, holiday); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/special-day-pricing/HOLIDAY", strings.NewReader(`{"version":1,"mode":"hourly","value":"2"}`))
+	policy.SetPathValue("day_type", "HOLIDAY")
+	policy = policy.WithContext(context.WithValue(policy.Context(), authKey{}, authContext{User: user}))
+	expect(func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		a.saveDayPricing(rec, policy)
+		return rec
+	}(), 200, `"mode":"hourly"`)
+	var holidayNet string
+	if err := a.DB.QueryRow(ctx, `SELECT p.snapshot->>'net' FROM work_sessions s JOIN approvals p ON p.session_id=s.id AND p.source_version=s.version WHERE s.id=$1`, holiday).Scan(&holidayNet); err != nil || holidayNet != "20.00" {
+		t.Fatalf("policy save must reprice holiday work at 18+2 per hour: net %s %v", holidayNet, err)
+	}
+	for _, tax := range []string{"99999", "100.5", "20.12345", "1e1", " 5"} {
+		expect(billingRequest(t, a, user, a.saveSettings, "/settings", "", "s", fmt.Sprintf(`{"version":1,"tax_percent":%q}`, tax)), 422, "tax rate")
+	}
+
+	// Worker details: text the database or the PDF cannot hold is a validation error, not a 503.
+	stopped := work(farm, "STOPPED_PENDING_DETAILS", "2026-03-06T08:00:00Z", "2026-03-06T09:00:00Z", 1, false)
+	details := func(description, breaks string) *httptest.ResponseRecorder {
+		text, _ := json.Marshal(description)
+		body := fmt.Sprintf(`{"version":1,"activity_id":%q,"description":%s,"day_type":"REGULAR"%s}`, activity, text, breaks)
+		return billingRequest(t, a, user, a.details, "/d", stopped, "d", body)
+	}
+	expect(details("a\x00b", `,"breaks":[]`), 422, "VALIDATION")
+	expect(details("Kühe 🐄", `,"breaks":[]`), 422, "PDF_UNSUPPORTED_CHARACTER")
+	expect(billingRequest(t, a, user, a.submit, "/s", stopped, "s", `{"version":1}`), 422, "DETAILS_REQUIRED")
+	// Leaving out breaks keeps the recorded timer pause.
+	if _, err := a.DB.Exec(ctx, `INSERT INTO breaks(session_id,started_at,stopped_at) VALUES($1,'2026-03-06T08:10:00Z','2026-03-06T08:20:00Z')`, stopped); err != nil {
+		t.Fatal(err)
+	}
+	expect(details("no breaks field", ""), 200, "no breaks field")
+	var breaks int
+	if err := a.DB.QueryRow(ctx, `SELECT count(*) FROM breaks WHERE session_id=$1`, stopped).Scan(&breaks); err != nil || breaks != 1 {
+		t.Fatalf("recorded break lost: %d %v", breaks, err)
+	}
+}

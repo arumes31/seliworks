@@ -34,6 +34,7 @@ backups/
 !internal/app/billing_integration_test.go
 !internal/app/totp_test.go
 !internal/app/retention_test.go
+!internal/app/login_hardening_test.go
 *.test.*
 *.spec.*
 web/test/*
@@ -41,8 +42,8 @@ web/test/*
 !web/test/work-activities.browser.mjs
 !web/test/delete-work.browser.mjs
 !web/test/passkeys.browser.mjs
-!web/test/farm-assignments.browser.mjs
 !web/test/passkeys-live.browser.mjs
+!web/test/farm-assignments.browser.mjs
 !web/test/invitations-security.browser.mjs
 !web/test/connection.browser.mjs
 !web/test/connection.test.mjs
@@ -71,4 +72,6 @@ Thumbs.db
 *.bak
 .stfolder/
 .stignore
+strix_runs/
+graphify-out/
 
