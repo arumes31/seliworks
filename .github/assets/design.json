@@ -1,0 +1,20 @@
+[
+  "SeliWorks",
+  "Time tracking and billing for agricultural teams",
+  "#2E7953",
+  "#C69D41",
+  "M21 13h38v39H21z M29 13V6m22 7V6 M21 25h38 M41 31v9l6 4",
+  [
+    "Start a timer",
+    "Record the work",
+    "Review and invoice"
+  ],
+  [
+    "Server-side timers",
+    "Approval workflow",
+    "Corrections log",
+    "Farm assignments",
+    "PDF timesheets",
+    "Customer billing"
+  ]
+]
