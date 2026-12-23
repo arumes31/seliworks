@@ -13,7 +13,7 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seliworks ./cmd/seliworks
 
-FROM alpine:3.24.4 AS runtime
+FROM alpine:3.25.1 AS runtime
 # Keep the BusyBox security floor while allowing newer signed revisions on each architecture.
 # OpenSSL remains pinned to the release fixing CVE-2026-107494 and CVE-2026-124709.
 RUN apk add --no-cache ca-certificates=20261020-r0 tzdata=2026f-r0 wget=1.25.0-r3 \
