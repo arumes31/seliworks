@@ -14,10 +14,10 @@ COPY internal/ ./internal/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seliworks ./cmd/seliworks
 
 FROM alpine:3.25.1 AS runtime
-# Keep the BusyBox security floor (CVE-2026-140044, CVE-2026-124747) while allowing newer signed revisions.
+# Keep the BusyBox security floor (CVE-2026-140044, CVE-2026-124747, CVE-2026-38755) while allowing newer signed revisions.
 # OpenSSL remains pinned to the release fixing CVE-2026-107494 and CVE-2026-124709.
 RUN apk add --no-cache ca-certificates=20261020-r0 tzdata=2026f-r0 wget=1.25.0-r3 \
-    'busybox>=1.38.0-r12' 'ssl_client>=1.38.0-r12' libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 && \
+    'busybox>=1.38.0-r13' 'busybox-binsh>=1.38.0-r13' 'ssl_client>=1.38.0-r13' libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 && \
     addgroup -g 10001 seliworks && adduser -D -H -u 10001 -G seliworks seliworks && \
     mkdir -p /app/web/dist /var/lib/seliworks && chown 10001:10001 /var/lib/seliworks
 WORKDIR /app
