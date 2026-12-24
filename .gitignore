@@ -72,6 +72,5 @@ Thumbs.db
 *.bak
 .stfolder/
 .stignore
-strix_runs/
 graphify-out/
 
