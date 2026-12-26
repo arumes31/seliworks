@@ -17,6 +17,8 @@ before(async () => {
       "--port",
       "4191",
       "--strictPort",
+      // Vite 8.4+ refuses a second preview of one project; CI runs several in parallel.
+      "--bypass-lock",
     ],
     { cwd: new URL("../", import.meta.url), stdio: "ignore" },
   );
